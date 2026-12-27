@@ -1,5 +1,5 @@
 import { useBranding } from "../branding/BrandingProvider";
-import React, { useState } from "react";
+import React, { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import Input from "../components/Input";
 import Button from "../components/Button";
@@ -10,6 +10,8 @@ import { useToast } from "../utils/useToast";
 import "../styles/LoginPage.css";
 
 function SignupPage({ onSignup }) {
+  const passwordId = useId();
+  const otpId = useId();
   const { organisationName } = useBranding();
   const [form, setForm] = useState({ name: "", email: "", password: "" });
   const [loading, setLoading] = useState(false);
@@ -188,11 +190,12 @@ function SignupPage({ onSignup }) {
 
             {/* Password Input */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-2">
+              <label htmlFor={passwordId} className="block text-sm font-medium text-gray-700 mb-2">
                 Password
               </label>
               <div className="relative">
                 <input
+                  id={passwordId}
                   type={showPassword ? "text" : "password"}
                   name="password"
                   placeholder="Create a strong password"
@@ -204,9 +207,10 @@ function SignupPage({ onSignup }) {
                 />
                 <button
                   type="button"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  aria-controls={passwordId}
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-colors duration-200"
-                  tabIndex={-1}
                 >
                   {showPassword ? (
                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -271,10 +275,11 @@ function SignupPage({ onSignup }) {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor={otpId} className="block text-sm font-medium text-gray-700 mb-2">
                   Enter OTP
                 </label>
                 <input
+                  id={otpId}
                   type="text"
                   value={otp}
                   onChange={(e) => {
