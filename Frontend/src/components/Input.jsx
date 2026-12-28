@@ -1,6 +1,7 @@
-import React, { forwardRef } from 'react';
+import React, { forwardRef, useId } from 'react';
 
 const Input = forwardRef(({
+  id,
   label,
   error,
   success,
@@ -14,6 +15,8 @@ const Input = forwardRef(({
   className = '',
   ...props
 }, ref) => {
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
   const sizeClasses = {
     sm: 'px-3 py-1.5 text-sm',
     md: 'px-4 py-2 text-base',
@@ -47,7 +50,7 @@ const Input = forwardRef(({
   return (
     <div className={containerClasses}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label htmlFor={inputId} className="block text-sm font-medium text-gray-700 mb-1">
           {label}
         </label>
       )}
@@ -61,6 +64,7 @@ const Input = forwardRef(({
 
         <input
           ref={ref}
+          id={inputId}
           className={inputClasses}
           disabled={disabled}
           {...props}

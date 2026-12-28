@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useId } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { validateDonation } from "../utils/validateForm";
 import { categoriesAPI, paymentAPI } from "../utils/api";
@@ -7,6 +7,7 @@ import { useToast } from "../utils/useToast";
 import { API_BASE_URL } from "../config/constants";
 
 function DonationForm() {
+  const formId = useId();
   const location = useLocation();
   const navigate = useNavigate();
   const { toasts, showToast, hideToast } = useToast();
@@ -297,10 +298,11 @@ function DonationForm() {
           <div className="space-y-5">
             {/* Category Selection */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Category <span className="text-red-600">*</span>
+              <label htmlFor={`${formId}-category`} className="block text-sm font-medium text-gray-700 mb-1">
+                Category <span aria-hidden="true" className="text-red-600">*</span>
               </label>
               <select
+                id={`${formId}-category`}
                 name="category"
                 value={form.category}
                 onChange={handleChange}
@@ -318,10 +320,11 @@ function DonationForm() {
 
             {/* Quantity */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Quantity <span className="text-red-600">*</span>
+              <label htmlFor={`${formId}-quantity`} className="block text-sm font-medium text-gray-700 mb-1">
+                Quantity <span aria-hidden="true" className="text-red-600">*</span>
               </label>
               <input
+                id={`${formId}-quantity`}
                 type="number"
                 name="quantity"
                 min="1"
@@ -348,10 +351,11 @@ function DonationForm() {
                 <div className="space-y-4">
                   {/* Guest Name */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Full Name <span className="text-red-600">*</span>
+                    <label htmlFor={`${formId}-name`} className="block text-sm font-medium text-gray-700 mb-1">
+                      Full Name <span aria-hidden="true" className="text-red-600">*</span>
                     </label>
                     <input
+                      id={`${formId}-name`}
                       type="text"
                       name="name"
                       value={guestInfo.name}
@@ -364,10 +368,11 @@ function DonationForm() {
 
                   {/* Guest Email */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Email Address <span className="text-red-600">*</span>
+                    <label htmlFor={`${formId}-email`} className="block text-sm font-medium text-gray-700 mb-1">
+                      Email Address <span aria-hidden="true" className="text-red-600">*</span>
                     </label>
                     <input
+                      id={`${formId}-email`}
                       type="email"
                       name="email"
                       value={guestInfo.email}
@@ -383,10 +388,11 @@ function DonationForm() {
 
                   {/* Guest Phone */}
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Phone Number <span className="text-red-600">*</span>
+                    <label htmlFor={`${formId}-phone`} className="block text-sm font-medium text-gray-700 mb-1">
+                      Phone Number <span aria-hidden="true" className="text-red-600">*</span>
                     </label>
                     <input
+                      id={`${formId}-phone`}
                       type="tel"
                       name="phone"
                       value={guestInfo.phone}
@@ -407,12 +413,13 @@ function DonationForm() {
             {/* Additional Amount (Optional) */}
             {selectedCategory?.donationAmount && (
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+                <label htmlFor={`${formId}-extra`} className="block text-sm font-medium text-gray-700 mb-1">
                   Add Extra Amount (Optional)
                 </label>
                 <div className="relative">
                   <span className="absolute left-4 top-1/2 transform -translate-y-1/2 text-gray-500 font-semibold">₹</span>
                   <input
+                    id={`${formId}-extra`}
                     type="number"
                     min="0"
                     step="1"
