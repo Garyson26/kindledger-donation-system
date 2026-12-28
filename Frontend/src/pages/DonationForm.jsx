@@ -15,7 +15,7 @@ function DonationForm() {
   const [categories, setCategories] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [userInfo, setUserInfo] = useState({ userId: '', name: '', email: '', phone: '' });
+  const [userInfo, setUserInfo] = useState({ name: '', email: '', phone: '' });
   const [processing, setProcessing] = useState(false);
   const [additionalAmount, setAdditionalAmount] = useState(0);
   const [guestInfo, setGuestInfo] = useState({ name: '', email: '', phone: '' });
@@ -51,7 +51,6 @@ function DonationForm() {
         .then(data => {
           if (data.name || data.email) {
             setUserInfo({
-              userId: data._id || '',
               name: data.name || '',
               email: data.email || '',
               phone: data.phone || ''
@@ -162,11 +161,6 @@ function DonationForm() {
         category: form.category,
         quantity: form.quantity
       };
-
-      // Add userId if user is authenticated
-      if (isAuthenticated && userInfo.userId) {
-        paymentData.userId = userInfo.userId;
-      }
 
       const { data, ok, error } = await paymentAPI.initiatePayment(paymentData);
 
