@@ -1,7 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { generateDonationReceipt, generateUserDonationReport } from "../utils/pdfGenerator";
-import { API_BASE_URL } from "../config/constants";
+import { donationsAPI } from "../utils/api";
+// FE-02: called on the first line of the component since SPEC-5 5.4 and never
+// imported, so the admin Donations page threw on every render. A build does
+// not evaluate the component, so nothing failed until someone opened it.
+import { useBranding } from "../branding/BrandingProvider";
 
 function DonationsPage() {
   const { organisationName } = useBranding();
@@ -12,6 +16,8 @@ function DonationsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalDonations, setTotalDonations] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [donationsError, setDonationsError] = useState(false);
+  const [filtersError, setFiltersError] = useState(false);
   const [viewMode, setViewMode] = useState('all'); // 'all' or 'user-wise'
   const [expandedUsers, setExpandedUsers] = useState(new Set());
   const [userWiseCurrentPage, setUserWiseCurrentPage] = useState(1);
@@ -36,19 +42,23 @@ function DonationsPage() {
 
   // Fetch filter options from API on mount
   useEffect(() => {
-    fetch(`${API_BASE_URL}/api/donations/filter-options`)
-      .then(res => res.json())
-      .then(data => {
-        setFilterOptions(data);
-      })
-      .catch(err => {
-        console.error("Error fetching filter options:", err);
-      });
+    donationsAPI.getFilterOptions().then(({ ok, data }) => {
+      if (
+        !ok || !data?.counts?.byStatus ||
+        !Array.isArray(data.userTypes) || !Array.isArray(data.paymentStatuses)
+      ) {
+        setFiltersError(true);
+        return;
+      }
+      setFilterOptions(data);
+    });
   }, []);
 
   // Fetch donations with filters and pagination from API
   useEffect(() => {
+    let cancelled = false;
     setLoading(true);
+    setDonationsError(false);
 
     // Build query parameters from filter state
     const params = new URLSearchParams();
@@ -62,33 +72,26 @@ function DonationsPage() {
     params.append('page', currentPage);
     params.append('limit', itemsPerPage);
 
-    const queryString = params.toString();
-    const url = `${API_BASE_URL}/api/donations${queryString ? '?' + queryString : ''}`;
-
-    fetch(url)
-      .then(res => res.json())
-      .then(data => {
-        // Handle paginated response
-        if (data.donations && data.pagination) {
-          setDonations(data.donations);
-          setTotalPages(data.pagination.pages);
-          setTotalDonations(data.pagination.total);
-        } else {
-          // Fallback for old response format
-          const sortedData = Array.isArray(data)
-            ? data.sort((a, b) => new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date))
-            : [];
-          setDonations(sortedData);
-          setTotalDonations(sortedData.length);
-          setTotalPages(Math.ceil(sortedData.length / itemsPerPage));
-        }
-        setLoading(false);
-      })
-      .catch(err => {
-        console.error("Error fetching donations:", err);
+    donationsAPI.getAll(params.toString()).then(({ ok, data }) => {
+      // A slower search must not replace the results of a newer one.
+      if (cancelled) return;
+      if (ok && Array.isArray(data?.donations) && data.pagination) {
+        setDonations(data.donations);
+        setTotalPages(data.pagination.pages);
+        setTotalDonations(data.pagination.total);
+      } else if (ok && Array.isArray(data)) {
+        // Older servers return an array without pagination.
+        setDonations(data.sort((a, b) => new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date)));
+        setTotalDonations(data.length);
+        setTotalPages(Math.ceil(data.length / itemsPerPage));
+      } else {
         setDonations([]);
-        setLoading(false);
-      });
+        setDonationsError(true);
+      }
+      setLoading(false);
+    });
+
+    return () => { cancelled = true; };
   }, [filters, currentPage, itemsPerPage]); // Re-fetch whenever filters or page changes
 
   // Remove client-side filtering - data comes filtered from API
@@ -223,6 +226,7 @@ function DonationsPage() {
               </label>
               <select
                 value={filters.userType}
+                disabled={filtersError}
                 onChange={(e) => {
                   setFilters({ ...filters, userType: e.target.value });
                   setCurrentPage(1);
@@ -230,7 +234,7 @@ function DonationsPage() {
                 }}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
-                <option value="all">All Users ({filterOptions.counts.total})</option>
+                <option value="all">All Users{!filtersError && ` (${filterOptions.counts.total})`}</option>
                 {filterOptions.userTypes.includes('registered') && (
                   <option value="registered">Registered Only ({filterOptions.counts.registered})</option>
                 )}
@@ -247,6 +251,7 @@ function DonationsPage() {
               </label>
               <select
                 value={filters.paymentStatus}
+                disabled={filtersError}
                 onChange={(e) => {
                   setFilters({ ...filters, paymentStatus: e.target.value });
                   setCurrentPage(1);
@@ -254,7 +259,7 @@ function DonationsPage() {
                 }}
                 className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               >
-                <option value="all">All Status ({filterOptions.counts.total})</option>
+                <option value="all">All Status{!filtersError && ` (${filterOptions.counts.total})`}</option>
                 {filterOptions.paymentStatuses.map(status => (
                   <option key={status} value={status}>
                     {status} ({filterOptions.counts.byStatus[status] || 0})
@@ -331,6 +336,10 @@ function DonationsPage() {
           )}
         </div>
 
+        {filtersError && (
+          <p role="alert" className="text-red-700 mb-4">Could not load donation filters. Search and date filters are still available.</p>
+        )}
+
         {loading ? (
           <div className="flex items-center justify-center py-12">
             <div className="text-center">
@@ -338,6 +347,8 @@ function DonationsPage() {
               <p className="text-gray-600">Loading donations...</p>
             </div>
           </div>
+        ) : donationsError ? (
+          <p role="alert" className="text-red-700 text-center">Could not load donations. Please try again.</p>
         ) : donations.length === 0 ? (
           <div className="bg-white rounded-lg shadow-sm p-12 text-center">
             <div className="text-6xl mb-4">📦</div>

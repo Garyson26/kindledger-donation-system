@@ -512,6 +512,12 @@ tested explicitly.
 end-to-end path is worth confirming. Until then the connection-failure message
 notes that an auth error does not rule MariaDB out.
 
+**Amendment (CX1, 3 Nov 2026): the gap is closed, and its premise was wrong.**
+Prisma 6.19 authenticates against `11.8.9-MariaDB-ubu2404` without trouble, so
+the guard now runs end to end on MariaDB in CI - supported on 11.8, refused on
+10.11 and on a non-strict 11.8. The earlier failure was this host's connection,
+not MariaDB's handshake. And MariaDB is no longer refused by name: see ADR-063.
+
 ---
 
 ## ADR-017 — Package A's hotfix does not appear on this branch
@@ -1763,6 +1769,14 @@ there are two, which is why it warns rather than staying quiet.
 failed connection; unhandled, that is an uncaught exception and the process
 dies, reintroducing precisely the behaviour ADR-039 exists to remove. The
 handler logs, and the limiter degrades instead.
+
+*[Amended, DK3, 10 Nov 2026: "degrades" meant the process survives. It never
+meant requests go through. With Redis unreachable a limited request is
+**refused** (500), because `passOnStoreError` is off, and that is now decided
+rather than incidental: failing open would let anyone who can make Redis
+unreachable switch off the limits on login, signup and password reset. The
+module's comment had said it "fails open"; corrected. See remediation map
+DH1/DK3.]*
 
 ---
 
@@ -3335,3 +3349,233 @@ Commit `4f3b7ec` added GPL v3 while the repository was private. No public
 distribution occurred under it, so no public grant exists and nothing is
 revoked. This is a first choice, not a relicensing.
 
+### Amendment (CH4, 3 Nov 2026): the premise above is false. `main` is public and carries GPL v3
+
+**The paragraph above assumed the repository stayed private until Apache-2.0
+landed. It did not.** The repository is public (CG1), and **`main` publishes
+the GPL v3 text in `LICENSE` today.** Apache-2.0 reaches `main` only when PR E
+(#31) merges. **Anyone who clones `main` before then receives a tree whose
+`LICENSE` file is GPL v3.**
+
+**This is not a legal opinion.** It records what the repository shows, so Gary
+can take advice if he wants to.
+
+**What `main` publishes today, verbatim from its tree:**
+
+| Where | Says |
+|---|---|
+| `LICENSE` | The full GNU GPL v3 text. Its section 2: *"All rights granted under this License are granted for the term of copyright on the Program, and are irrevocable provided the stated conditions are met."* |
+| `Backend/package.json` | `"license": "ISC"` |
+| `Frontend/package.json` | No licence field |
+| `README.md` | *"Undecided — do not rely on the current state of the repository."* It then says that LICENSE contains GPL v3 and that the inconsistency is known |
+
+**What the Apache-2.0 switch does, as a matter of what the repository will
+contain:** from the merge of #31, `main`'s tree carries Apache-2.0 in
+`LICENSE`, `NOTICE`, both `package.json` files and the README. **It changes
+what later clones receive. It cannot change what an earlier clone received,
+or the file that came with it.**
+
+**What it does NOT settle. Questions for an adviser, not answered here:**
+
+1. **Did a GPL v3 grant attach to the versions published while `LICENSE` said
+   GPL?** The repository also said ISC and "Undecided, do not rely on" at the
+   same time. How those three interact is the question.
+2. **Is this still "a first choice, not a relicensing"?** That sentence above
+   rests on the private premise. If a grant did attach, the Apache-2.0 switch
+   may be a relicensing of later versions. Whether that is open to Gary
+   depends on question 3.
+3. **Who holds copyright in the code?** The authors of commits reachable from
+   `main` (`git shortlog -sne origin/main`, 3 Nov 2026) include two people
+   other than Gary: Daxita Ghelani (16 commits, two addresses) and Viraj
+   Ghelani / CloudPeak (7 commits, three identities). Whose work it is, in law,
+   is not something a commit log answers.
+4. **Since when?** When the repository became public again is not recorded
+   anywhere in it. ADR-028 records a public period before September, and
+   `4f3b7ec` (GPL) is dated 10 Sep 2026. The window during which GPL text was
+   publicly served starts at the later of the two.
+
+**What does not change:** the reasons recorded above for choosing Apache-2.0
+over GPL and AGPL. How the footer section reads for versions that carried GPL
+text belongs with question 1.
+
+---
+
+## ADR-062: ADR-028 is superseded BY CIRCUMSTANCE, not solved
+
+**Status:** accepted (CB1)
+**Supersedes:** ADR-028, *as an operating constraint for this migration only*.
+ADR-028 is on `docs/incident-j1-j6` and arrives in `main` before this one.
+
+### What changed
+
+Gary is deleting both Vercel projects and creating new ones after Phase 4c
+(CB3 step 5). *[Corrected by CE5: the new backend goes live at the END of 4b,
+inside the freeze. 4c is cleanup afterwards. And by CD1: the old projects are
+kept. See the amendment below.]* Until then, **nothing deploys on merge**, which removes three
+blockers at once:
+
+- the `Resource provisioning failed` errors on PR #5 (both projects, under a
+  second, before install);
+- **ADR-028's commit-authorship block**;
+- the risk of `main` auto-deploying a MySQL application while production runs
+  MongoDB. That risk is why the migration PRs were going to carry a
+  `[DO NOT DEPLOY]` title prefix and why Vercel's production branch was going to
+  be moved off `main`. **Both steps are dropped.** The deploy guidance stays in
+  each PR description as information, because the order still matters when the
+  new project is first deployed.
+
+### What did NOT change
+
+**ADR-028's constraint was not fixed. The project it applied to is going away.**
+Whether the authorship block reappears depends on how the new projects are
+connected to the repository: which account owns them, which Git integration is
+used, and who authors the merge commits. **None of that is known yet.**
+
+So:
+
+- **Do not cite ADR-028 as resolved.** Its status is "not currently reachable".
+- **On the new project's first deploy, check for `BLOCKED` explicitly.** A
+  merge that does not deploy looks identical to one that did, from GitHub.
+- If it reappears, ADR-028's analysis applies unchanged.
+
+### Why record it at all
+
+A constraint that goes away because its context was deleted is easy to remember
+as a constraint that was dealt with. The next person to connect a Vercel project
+to this repository should find this, and not an absence.
+
+### Amendment (CD1): the old projects are kept, not deleted
+
+The decision above stands. Two of its premises do not:
+
+- **"The project it applied to is going away."** It is not. It is kept and
+  paused at the cutover (4b runbook §3.4, §6a.4). ADR-028 is still "not
+  currently reachable", but only on the new projects. **The old projects can
+  still hit it.**
+- **"Nothing deploys on merge."** The old projects are still Git-connected and
+  still try to deploy every push to `main`. They do not deploy because
+  provisioning fails, not because anything was configured to stop them. That
+  is an accident, not a control. **Until the old projects are disconnected
+  from Git (runbook §1.7), the risk this ADR dropped, `main` auto-deploying
+  MySQL code onto a MongoDB production, is held off only by that failure.**
+
+## ADR-063: MariaDB 11.4.5+ is supported, and the server guard tests behaviour at install AND at start
+
+**Status:** accepted (CX1, CY1)
+**Amends:** ADR-016, and the "MariaDB is not supported" line in README,
+CONTRIBUTING and `.env.example`.
+
+### Context
+
+Hostinger shared hosting runs MariaDB 11.8 (its own help centre: "Hostinger Web
+and Cloud hosting plans use MariaDB"), and it is the only host available to this
+deployment. The guard refused MariaDB by name, on the reasoning that it has no
+`utf8mb4_0900_*` collations. **That stopped being true in MariaDB 11.4.5**
+(MDEV-20912), which added them as aliases of its UCA 14.0 collations.
+
+### Decision
+
+1. **The requirement is per feature, not per product.** CHECK enforcement
+   (MySQL 8.0.16, MariaDB 10.2.1), the two 0900 collations (MySQL 8.0.1,
+   MariaDB 11.4.5), and a strict `sql_mode` in both scopes. The version gate
+   picks the threshold by flavour; the collations are then checked by
+   **comparing strings with known answers**, because a version number is a claim
+   and a comparison is a test.
+2. **The schema uses only SQL both servers accept.** One change was needed:
+   `REGEXP_LIKE()`, which MariaDB lacks, became the `REGEXP` operator in the two
+   colour CHECKs. The init migration was edited in place (CY1-1): a follow-up
+   migration would never be reached on a fresh MariaDB, and no production
+   database had applied it.
+3. **The guard runs when the application starts**, not only in `db:migrate`.
+   Before, a deploy pointed at an unsupported server booted and wrote data. Now
+   every route after `/api/health` waits for one verdict per process and
+   answers 503 on a refusal; `/api/health` answers 503 too. An unreachable
+   database is not a refusal (ADR-039 stands).
+4. **CI runs the schema job on both servers**, with MariaDB left at its stock
+   settings because a shared-hosting customer can change none of them, plus a
+   job proving a refused install creates nothing.
+
+### What was measured, and the differences accepted
+
+Identical on both servers: 22 email pairs under both collations and through a
+unique index; all 10 CHECK probes; 7 ENUM probes; `ON UPDATE
+CURRENT_TIMESTAMP(3)`; the nullable UNIQUE on `mihpayid`; 12 of 13 strict-mode
+probes; the schema suite (30/30) and the drift gate. Accepted differences: the
+CHECK errno (3819 vs 4025, read by nothing); MariaDB's default `sql_mode`
+admitting zero dates, which Prisma cannot write (CY1-2); fractional-second
+rounding beyond millisecond precision, which is never written. One test changed,
+for a server SPELLING: MariaDB reports `bigint(20) unsigned` (CY1-3).
+
+### Consequences
+
+- **The installed schema is only as good as the order of install.**
+  `npm run db:migrate`, never bare `prisma migrate deploy` - see MIG-01 in the
+  remediation map.
+- **Strict mode is now the hosting decision.** On shared hosting only the
+  provider can set `sql_mode`. If Hostinger's is not strict, the guard refuses
+  and there is no configuration answer; see the remediation map's CY3 entry.
+  *[Superseded by the amendment below: Hostinger is not strict, and the
+  application now sets it per session.]*
+- **A UCA version difference remains** (14.0 vs 9.0). The tested pairs are
+  Latin-script; a script whose weights changed between Unicode 9 and 14 could
+  compare differently.
+
+### Amendment (DB1, DB4, 3 Nov 2026): the application sets strict mode itself, and requires TLS
+
+**Hostinger's GLOBAL `sql_mode` is not strict.** Gary accepted that as a risk
+(remediation map DB1), and before any workaround was built, DB1 asked
+whether the application could set it per session. It can: `config/prisma.js`
+now builds Prisma on the MariaDB driver adapter, whose `initSql` runs MySQL
+8.4's default `sql_mode` and UTC on every connection the pool opens - proved
+on first connect, after a KILL and after `wait_timeout`, with an invalid ENUM
+refused each time. This also amends **ADR-019**: SESSION strictness is still a
+hard requirement, GLOBAL is a warning.
+
+**Consequences:**
+
+- **One driver for the whole data layer changed.** Every suite passes on it,
+  on both servers. The adapter must stay at the client's exact version; a test
+  fails if they diverge.
+- **Every writer must use `getPrisma()`.** A test fails if any source file
+  builds its own `PrismaClient` (the read-only drift gate excepted).
+- **TLS is required to any non-private host (DB4).** Hostinger offers TLS and
+  does not require it; the guard reads `Ssl_cipher` and refuses plaintext.
+- **No idle-lifetime setting.** The driver's pool holds a connection until the
+  server closes it. That suits any connection limit; this account has no
+  hourly cap (DC1), only 75 simultaneous connections.
+- **The accepted risk is retired (DF1, 4 Nov 2026).** With every application
+  connection strict, the non-strict server is no longer a risk on the
+  application path. Only out-of-band SQL is unprotected (remediation map DB3,
+  pinned in CI), and strict mode is no longer a reason for the roadmap's move
+  off shared hosting.
+
+---
+
+## ADR-064: Commit messages already on `main` are not rewritten
+
+**Status** Accepted, 10 Nov 2026 (Gary).
+
+**Context.** From 10 Nov 2026, no PR, commit, comment or document in this
+repository carries tool attribution, and PR descriptions are written in plain
+English without internal finding IDs, because they are used as evidence of
+the work. A count on that date: of the 184 commits reachable from `main`, 134
+end with a tool co-author trailer and 129 use internal finding IDs; 142 carry
+one or both. PR descriptions and titles were rewritten, and the unmerged
+branches' commit messages were rewritten before merging, with each rewritten
+commit checked to have the identical tree.
+
+**Decision.** The 142 commits already on `main` are left as they are.
+
+**Why.**
+- `main` is public. Rewriting it changes every commit hash from the first
+  rewritten commit onward, which breaks every existing clone, fork and
+  open branch, and every link that names a commit - including the hashes this
+  repository's own documents cite as evidence.
+- The 35 merge commits take their messages from PR titles at the time of
+  merge; the titles are now clean, so anyone reading the PR list or the PRs
+  themselves sees the current text.
+- The cost of leaving them is cosmetic and visible to anyone reading `git log`;
+  the cost of rewriting them is structural and falls on everyone else.
+
+**Do not revisit** unless the repository is being re-created from scratch
+anyway. A rewrite of published history is not a clean-up, it is a migration.

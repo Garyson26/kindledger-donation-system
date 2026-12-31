@@ -20,6 +20,7 @@ const paymentRoutes = require("./routes/payment");
 // Mongoose models are untouched and still serve every existing consumer.
 const healthRoutes = require("./routes/health");
 const { registerShutdownHandlers } = require("./config/prisma");
+const { requireSupportedServer, refuseUnsupportedServerAtBoot } = require("./config/serverGuard");
 const { initializeScheduler } = require("./services/scheduler");
 
 const app = express();
@@ -71,7 +72,12 @@ const restrictiveCors = cors({
     if (!origin) return cb(null, true); // allow same-origin / server-to-server
     if (configuredOrigins.includes(origin)) return cb(null, true);
     if (process.env.NODE_ENV !== 'production' && localhostPattern.test(origin)) return cb(null, true);
-    return cb(new Error('Not allowed by CORS'));
+    // Refused by raising, so the request stops HERE, before its route runs -
+    // a `cb(null, false)` would only omit the CORS headers and let a simple
+    // cross-site POST execute. Tagged so the error handler answers 403 (DP2).
+    const refused = new Error('Not allowed by CORS');
+    refused.corsRefused = true;
+    return cb(refused);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
@@ -87,6 +93,11 @@ const openCors = cors();
 // monitor are not browsers and send no Origin, and restrictiveCors would
 // otherwise be one more thing between the platform and a liveness answer.
 app.use("/api/health", healthRoutes);
+
+// CX1(b). Everything after health waits for one server verdict per process, so
+// a deploy pointed at an unsupported database refuses instead of writing to it.
+// See config/serverGuard.js for why "unreachable" is not a refusal.
+app.use(requireSupportedServer);
 
 app.use("/api/auth", restrictiveCors, authRoutes);
 // SPEC-5 5.2. PUBLIC and unauthenticated by necessity - the donor app needs
@@ -140,6 +151,13 @@ registerShutdownHandlers();
 
 // Generic error handler — never expose raw error messages to clients (BE-MED-08)
 app.use((err, req, res, next) => {
+  // DP2. An origin outside ALLOWED_ORIGINS is the CALLER's problem: 403, and no
+  // stack in the log. It used to be a 500 like any crash, so alerting on 500s
+  // fired on every blocked cross-origin request and real faults were lost.
+  if (err && err.corsRefused) {
+    if (res.headersSent) return next(err);
+    return res.status(403).json({ error: 'Origin not allowed' });
+  }
   console.error(err);
   if (res.headersSent) return next(err);
   res.status(err.status || 500).json({
@@ -155,6 +173,8 @@ if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
   app.listen(PORT, () => {
     console.log(`Server running on http://localhost:${PORT}`);
   });
+  // Serverless has no "start" to refuse; the middleware above is its refusal.
+  refuseUnsupportedServerAtBoot();
 }
 
 // Export for Vercel serverless

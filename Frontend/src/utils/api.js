@@ -162,7 +162,10 @@ export const categoriesAPI = {
 
 // Donations API calls
 export const donationsAPI = {
-  getAll: () => apiRequest("/donations"),
+  getAll: (queryParams = '') =>
+    apiRequest(`/donations${queryParams ? '?' + queryParams : ''}`, { auth: true }),
+
+  getFilterOptions: () => apiRequest("/donations/filter-options", { auth: true }),
 
   getById: (id) => apiRequest(`/donations/${id}`),
 
@@ -280,6 +283,7 @@ export const paymentAPI = {
     apiRequest("/payment/initiate", {
       method: "POST",
       body: paymentData,
+      auth: true,
     }),
 
   checkStatus: (txnid) =>

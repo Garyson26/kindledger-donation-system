@@ -35,8 +35,9 @@ self-hosted deployment.
 the API and nginx. For running the API outside Docker you also need Node >= 20
 and npm >= 10, plus a MySQL 8.4 instance and Redis.
 
-PayU credentials and an SMTP account (a Gmail App Password works) are needed for
-payments and email respectively; the rest of the system runs without them.
+PayU credentials are needed for payments. **An email transport is required to
+start at all**, because every login sends a code: a Resend API key with a
+verified sending domain, or an SMTP account (a Gmail App Password works).
 
 ```bash
 git clone https://github.com/Garyson26/kindledger-donation-system.git
@@ -45,6 +46,7 @@ cd kindledger-donation-system
 # Backend - http://localhost:5000
 cd Backend
 npm install
+npx prisma generate         # required: recent npm blocks the install script that used to do this
 cp .env.example .env        # fill in real values, see below
 npm run dev
 
@@ -67,12 +69,13 @@ boot without the first two.
 | `DATABASE_URL` | MySQL connection string, e.g. `mysql://user:pass@db:3306/kindledger`. Reserved characters must be percent-encoded |
 | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | Used by the `db` service in the compose stack |
 | `JWT_SECRET` | **Must be >= 32 characters.** `openssl rand -hex 32` |
-| `ADMIN_CREATION_KEY` | Required before any admin account can be self-registered |
+| `ADMIN_CREATION_KEY` | **Leave unset**, except briefly to create the first admin ([`docs/first-run.md`](docs/first-run.md)). While set, it lets anyone holding it create an admin through public signup |
 | `ALLOWED_ORIGINS` | Comma-separated frontend origins, no trailing slash |
 | `PAYU_MERCHANT_KEY`, `PAYU_MERCHANT_SALT`, `PAYU_BASE_URL` | PayU credentials and environment. **`PAYU_MERCHANT_SALT` is the secret the callback signature is built from — without it the API refuses to build or verify a PayU hash rather than computing one anybody could forge (ENV-01)** |
 | `SUCCESS_URL`, `FAILURE_URL`, `CANCEL_URL`, `NOTIFY_URL` | Backend `/api/payment/*` callback URLs |
 | `FRONTEND_SUCCESS_URL`, `FRONTEND_FAILURE_URL` | Where donors are redirected after payment |
-| `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_SERVICE` | SMTP / Gmail credentials for OTP email |
+| `RESEND_API_KEY`, `EMAIL_FROM` | **Email, option 1 (used first):** Resend, sending from `EMAIL_FROM` on a domain verified in Resend |
+| `EMAIL_USER`, `EMAIL_PASSWORD`, `EMAIL_SERVICE` | **Email, option 2 (fallback):** SMTP / Gmail credentials. One of the two options is required, or the API refuses to start |
 
 `Frontend/.env` needs only `VITE_API_URL` — the backend origin, without `/api`.
 Vite inlines `VITE_*` values into the public bundle, so never put a secret there.
@@ -82,23 +85,25 @@ Vite inlines `VITE_*` values into the public bundle, so never put a secret there
 
 ## Database requirements
 
-**MySQL 8.0.16 or later. MariaDB is not supported.**
+**MySQL 8.0.16 or later, or MariaDB 11.4.5 or later**, with a strict `sql_mode`.
 
 The floor is 8.0.16 because that is where MySQL began *enforcing* `CHECK`
 constraints. Below it the constraints in `db/schema.sql` parse and are then
 silently ignored, so the schema applies with none of its integrity guarantees.
-MariaDB is excluded because it has no `utf8mb4_0900_*` collations, and the
-email uniqueness guarantee depends on `utf8mb4_0900_as_ci`.
+MariaDB before 11.4.5 has no `utf8mb4_0900_*` collations, and the email
+uniqueness guarantee depends on `utf8mb4_0900_as_ci`. MariaDB 11.4.5+ has them,
+and CI runs the schema suite against MariaDB 11.8 as well as MySQL 8.4.
 
-Both are enforced at runtime: `npm run db:migrate` and `npm run db:seed` refuse
-to proceed on an unsupported server. The bundled `docker-compose.yml` provides
+All of it is enforced: `npm run db:migrate` and `npm run db:seed` refuse to
+proceed on an unsupported server, and the application answers 503 on one. The bundled `docker-compose.yml` provides
 a correctly configured `mysql:8.4`.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the schema change process, and note
 in particular that `prisma migrate dev` must never be run in this repository.
 
-The server must also run in **strict SQL mode** (`STRICT_TRANS_TABLES`, a MySQL
-8 default). Without it an out-of-set `ENUM` value is stored as the empty string
+Every connection the application opens runs in **strict SQL mode**
+(`STRICT_TRANS_TABLES`): `config/prisma.js` sets it on connect, because shared
+hosts often ship a server default that is not strict (DB1). Without it an out-of-set `ENUM` value is stored as the empty string
 with only a warning, and the affected donation then matches no status filter —
 it vanishes from every report while still sitting in the table.
 
@@ -136,8 +141,12 @@ lint` is the only automated check in the repo.
 
 ## Documentation
 
+**Installing on an empty database?** [`docs/first-run.md`](docs/first-run.md)
+creates the first admin and the donation categories, with no SQL.
+
 Detailed documentation is maintained **outside this repository** (the `docs/`
-directory is deliberately untracked — see `.gitignore`). Ask a maintainer for:
+directory is untracked except for the files `.gitignore` names). Ask a
+maintainer for:
 
 | Document | Contents |
 |---|---|

@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "start": "node app.js",
+    "vercel-build": "prisma generate",
     "dev": "nodemon app.js",
     "seed": "node scripts/seedDatabase.js",
     "db:generate": "prisma generate",
@@ -43,8 +44,11 @@
     "test:no-secrets": "node --test test/no-committed-secrets.test.js",
     "fixture:legacy-mongo": "node scripts/rebuildLegacyMongo.js",
     "test:branding": "node --test test/branding.test.js",
+    "test:cors": "node --test test/cors.test.js",
     "test:all": "node test/run-all-suites.js",
-    "test:logo": "node --test test/logo-upload.test.js"
+    "test:logo": "node --test test/logo-upload.test.js",
+    "test:rate-limiter-redis": "node --test test/rate-limiter-redis.test.js",
+    "test:email": "node --test test/email-transport.test.js"
   },
   "keywords": [],
   "author": "",
@@ -55,6 +59,7 @@
   },
   "type": "commonjs",
   "dependencies": {
+    "@prisma/adapter-mariadb": "6.19.3",
     "@prisma/client": "^6.1.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
@@ -81,6 +86,7 @@
     "deepmerge-ts": "^8.0.0"
   },
   "//scripts": {
+    "vercel-build": "Vercel only: @vercel/node runs it after install, so the Prisma client is regenerated on every deploy rather than served stale from the dependency cache (CB2-3). Deliberately not postinstall: docker/api.Dockerfile runs npm ci before it copies prisma/, so a postinstall generate would fail the image build.",
     "seed": "LEGACY MongoDB seeder. Still the production path until the Phase 4 cutover; do not repoint it at MySQL.",
     "db:seed": "MySQL demo seeder. Destructive - requires --i-understand-this-drops-the-database.",
     "db:migrate": "Always migrate deploy, never migrate dev. Runs the server compatibility guard first.",

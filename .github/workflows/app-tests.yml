@@ -67,6 +67,37 @@ jobs:
         run: npm run test:no-secrets
 
   # ---------------------------------------------------------------------------
+  # 0b. The frontend builds (LINT-01)
+  # ---------------------------------------------------------------------------
+  # Until this job no workflow touched Frontend/ at all. A build catches an
+  # import of a name the target module does not export (Vite 8 fails on it);
+  # it does NOT catch a name that is used but never imported - that is FE-02,
+  # the admin Donations page that crashed on render for seven weeks while
+  # every deploy built. Only the lint sees that shape.
+  #
+  # THE LINT IS NOT A STEP YET, deliberately. `npm run lint` now runs (ESLint
+  # 9) and reports a backlog of 17 errors; a step that is red on main would be
+  # removed or ignored, and continue-on-error would be the occupied slot
+  # again. It joins this job when the backlog is cleared.
+  frontend-build:
+    name: Frontend builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: Frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        working-directory: Frontend
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
   # 1. PayU callbacks and reset controls (MongoDB data layer)
   # ---------------------------------------------------------------------------
   app-tests:
@@ -190,6 +221,18 @@ jobs:
       - name: Password reset controls (SEC-02 + SEC-04 trust proxy)
         working-directory: Backend
         run: npm run test:auth
+
+      # RATE-01/02 (remediation map DH1). Every other suite runs the limiters
+      # without REDIS_URL, on per-limiter memory stores, where neither defect
+      # exists. This one runs them on Redis - a fake one, so no service is
+      # needed - in production's configuration.
+      - name: Rate limiters on a Redis store (RATE-01, RATE-02)
+        working-directory: Backend
+        run: npm run test:rate-limiter-redis
+
+      - name: Email transport - Resend, SMTP fallback, refusal, branding (CP1, CB2-9)
+        working-directory: Backend
+        run: npm run test:email
 
       - name: Category characterisation (SPEC-3 package 3.1)
         working-directory: Backend
@@ -315,6 +358,10 @@ jobs:
       - name: Logo upload constraints (SPEC-5 5.3)
         working-directory: Backend
         run: npm run test:logo
+
+      - name: CORS refusals are 403, before the route (DP2)
+        working-directory: Backend
+        run: npm run test:cors
 
   # ---------------------------------------------------------------------------
   # 2. Phase 2 data layer (MySQL + Redis)
@@ -475,6 +522,35 @@ jobs:
           docker version --format '{{.Server.Version}}'
           docker compose version
 
+      # BW1, ASSERTED BY OUTCOME. A test that greps docker-compose.yml for `:?`
+      # would measure the DECLARATION; this measures the BEHAVIOUR - the stack
+      # will not start. It runs BEFORE the .env is written, which is the only
+      # moment the variable is genuinely absent.
+      #
+      # Every OTHER required variable is supplied here. Compose reports only the
+      # first one it finds missing, and with nothing set that is DATABASE_URL,
+      # so without these the step tested the wrong guard and failed on a clean
+      # runner. It passed locally only because the checkout had a .env.
+      - name: The stack REFUSES to start without PAYU_BASE_URL
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only
+          MYSQL_PASSWORD: ci-only
+          DATABASE_URL: mysql://ci:ci@mysql:3306/ci
+          JWT_SECRET: ci-only-placeholder-not-a-secret-32chars
+          ADMIN_CREATION_KEY: ci-only
+        run: |
+          if docker compose config >/dev/null 2>&1; then
+            echo "FAILED: compose accepted a configuration with no PAYU_BASE_URL."
+            echo "Without it a self-hoster runs the whole donation flow against"
+            echo "PayU's sandbox. Everything works and no money moves."
+            exit 1
+          fi
+          docker compose config 2>&1 | grep -q "PAYU_BASE_URL" || {
+            echo "FAILED: compose refused, but not because of PAYU_BASE_URL."
+            exit 1
+          }
+          echo "OK: compose refuses, and names PAYU_BASE_URL as the reason."
+
       - name: Write a CI .env for the compose stack
         # CI-only values. Every one of these is a throwaway on a runner that
         # is destroyed at the end of the job, and none of them is a secret -
@@ -490,6 +566,9 @@ jobs:
         run: |
           cat > .env <<'ENVEOF'
           NODE_ENV=production
+          # Required since BW1 - the stack refuses to start without it. The
+          # sandbox host is correct here: this job serves no real donor.
+          PAYU_BASE_URL=https://test.payu.in
           MYSQL_ROOT_PASSWORD=ci-root-password
           MYSQL_DATABASE=kindledger
           MYSQL_USER=kindledger
@@ -502,6 +581,12 @@ jobs:
           SCHEDULER_ENABLED=false
           PRISMA_CONNECTION_LIMIT=10
           HEALTH_DIAGNOSTIC_SECRET=ci-only-health-diagnostic-secret
+          # CP1: the api refuses to start with no email transport. SMTP to a
+          # closed port inside the container - configured, and delivers nothing.
+          EMAIL_USER=ci@invalid.test
+          EMAIL_PASSWORD=ci-only
+          SMTP_HOST=127.0.0.1
+          SMTP_PORT=1
           ENVEOF
           echo "wrote .env with $(grep -c . .env) settings"
 
