@@ -59,7 +59,7 @@
   },
   "type": "commonjs",
   "dependencies": {
-    "@prisma/adapter-mariadb": "6.19.3",
+    "@prisma/adapter-mariadb": "7.10.1",
     "@prisma/client": "^6.1.0",
     "bcryptjs": "^3.0.2",
     "cookie-parser": "^1.4.7",
@@ -69,17 +69,17 @@
     "express-rate-limit": "^8.5.2",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.2",
-    "mongoose": "^8.18.1",
+    "mongoose": "^9.14.2",
     "morgan": "^1.12.1",
-    "multer": "^2.4.0",
+    "multer": "^2.5.0",
     "node-cron": "^4.2.1",
     "nodemailer": "^10.1.4",
     "rate-limit-redis": "^6.0.1",
     "redis": "^6.2.1",
-    "sharp": "^0.35.4"
+    "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "nodemon": "^3.1.10",
+    "nodemon": "^3.1.15",
     "prisma": "^6.1.0"
   },
   "overrides": {
