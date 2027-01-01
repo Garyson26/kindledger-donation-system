@@ -138,10 +138,14 @@ function validate(body) {
   return problems;
 }
 
+/** Storage fields are set only by the upload handler, never by PUT /api/admin/branding. */
+const STORAGE_ONLY_FIELDS = new Set(['logoPath', 'logoMime', 'faviconPath']);
+
 /** Normalise what validation accepted: trim, upper-case the currency, '' -> null. */
 function normalise(body) {
   const out = {};
   for (const field of branding.WRITABLE) {
+    if (STORAGE_ONLY_FIELDS.has(field)) continue;
     if (!Object.prototype.hasOwnProperty.call(body, field)) continue;
     let v = body[field];
     if (typeof v === 'string') v = v.trim();
@@ -229,14 +233,28 @@ router.get('/logo', async (req, res) => {
       });
     }
 
-    if (!fs.existsSync(absolute)) return refuse(res, 404, 'No logo has been uploaded');
+    let stat;
+    try {
+      stat = await fs.promises.stat(absolute);
+    } catch (err) {
+      if (err && err.code === 'ENOENT') return refuse(res, 404, 'No logo has been uploaded');
+      return failed(res, 'Could not serve the logo', err, { tag: 'branding' });
+    }
+    if (!stat.isFile()) return refuse(res, 404, 'No logo has been uploaded');
 
     res.setHeader('Content-Type', row.logoMime || 'application/octet-stream');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     // A logo changes rarely and the filename changes when it does, so this is
     // safe to cache - but not for long enough that a rebrand looks broken.
     res.setHeader('Cache-Control', 'public, max-age=300');
-    return fs.createReadStream(absolute).pipe(res);
+    const stream = fs.createReadStream(absolute);
+    stream.on('error', (err) => {
+      if (!res.headersSent) {
+        return failed(res, 'Could not serve the logo', err, { tag: 'branding' });
+      }
+      res.destroy(err);
+    });
+    return stream.pipe(res);
   } catch (err) {
     return failed(res, 'Could not serve the logo', err, { tag: 'branding' });
   }
